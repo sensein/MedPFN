@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "Please cite the MedPFN paper when using this tool."
+type: software
+title: MedPFN
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/huthvincent/MedPFN"
+authors:
+  - family-names: Zhu
+    given-names: Rui
+preferred-citation:
+  type: article
+  title: "Foundation Model–Guided Synthetic EHR Release: Performance Enhancement with Privacy Preservation"
+  authors:
+    - family-names: Zhu
+      given-names: Rui
+    - family-names: Zhou
+      given-names: Xiaopu
+    - family-names: Liang
+      given-names: Ivy
+    - family-names: Scherer
+      given-names: Stephen W.
+    - family-names: Xu
+      given-names: Ke
+    - family-names: Ohno-Machado
+      given-names: Lucila
+  journal: AMIA Joint Summits on Translational Science Proceedings
+  year: 2026
+  volume: "2026"
+  start: "614"
+  end: "622"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC13274374/"

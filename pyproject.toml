@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medpfn"
+version = "0.1.0"
+description = "Local synthetic tabular data generation guided by frozen TabPFN v2.5"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{name = "Rui Zhu"}]
+dependencies = [
+  "numpy>=1.26,<3", "pandas>=2.2,<4", "scipy>=1.11,<2",
+  "torch>=2.5,<3", "tabpfn==9.2.0", "tqdm>=4.66,<5"
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1", "build>=1.2,<2"]
+
+[project.scripts]
+medpfn = "medpfn.cli:main"
+
+[project.urls]
+Repository = "https://github.com/huthvincent/MedPFN"
+Issues = "https://github.com/huthvincent/MedPFN/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: requires an explicitly provided local TabPFN v2.5 checkpoint"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
