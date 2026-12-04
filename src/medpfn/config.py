@@ -1,4 +1,4 @@
-"""Sampling settings; model selection is fixed to TabPFN v2.5."""
+"""Sampling settings in the encoded feature space."""
 
 import math
 from dataclasses import dataclass

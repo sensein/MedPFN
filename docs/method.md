@@ -3,14 +3,15 @@
 Given training context D and a requested class y, MedPFN uses
 
 ```text
-score(x, y) = log p_TabPFN-v2.5(y | x, D)
+score(x, y) = log p_scorer(y | x, D)
              - lambda / 2 * (x - mean)^T inverse_covariance (x - mean)
 
 x_next = x + eta * gradient_x score(x, y)
          + noise_multiplier * sqrt(2 * eta) * standard_normal_noise
 ```
 
-TabPFN's parameters are frozen. Autograd computes gradients with respect to the
+The default scorer is TabPFN v2.5; [tabicl.md](tabicl.md) describes the TabICL
+scorer. TabPFN's parameters are frozen. Autograd computes gradients with respect to the
 candidate features only. The adapter uses the official differentiable input
 and tensor-forward API in `tabpfn==9.2.0`, explicitly selecting
 `ModelVersion.V2_5`. It uses one estimator, softmax temperature one, and disables

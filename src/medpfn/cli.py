@@ -6,14 +6,14 @@ import os
 import sys
 import tempfile
 from dataclasses import asdict
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import pandas as pd
 import torch
 from tqdm import tqdm
 
-from . import MedPFNGenerator, SamplerConfig, __version__
+from . import MedPFNGenerator, SamplerConfig, __version__, available_scorers
 
 
 def parser():
@@ -33,7 +33,10 @@ def parser():
     gen.add_argument("--class-balance", choices=["empirical", "balanced"], default="empirical")
     gen.add_argument("--device", default="auto", help="auto, cpu, cuda or cuda:N")
     gen.add_argument(
-        "--checkpoint", type=Path, help="local trusted TabPFN v2.5 classifier checkpoint"
+        "--scorer", choices=sorted(available_scorers()), default="tabpfn", help="default: tabpfn"
+    )
+    gen.add_argument(
+        "--checkpoint", type=Path, help="local trusted classifier checkpoint for the scorer"
     )
     gen.add_argument("--max-context-rows", type=int, default=1024)
     gen.add_argument("--seed", type=int, default=42)
@@ -56,6 +59,13 @@ def parser():
     gen.add_argument("--overwrite", action="store_true", help="replace an existing output file")
     gen.add_argument("--quiet", action="store_true", help="hide progress and success messages")
     return root
+
+
+def _installed(name):
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
 
 
 def _write_csv(frame, path, overwrite):
@@ -83,7 +93,9 @@ def main(argv=None):
                 {
                     "medpfn": __version__,
                     "backbone": "TabPFN v2.5",
-                    "tabpfn_package": version("tabpfn"),
+                    "scorers": sorted(available_scorers()),
+                    "tabpfn_package": _installed("tabpfn"),
+                    "tabicl_package": _installed("tabicl"),
                     "torch": torch.__version__,
                     "cuda_available": torch.cuda.is_available(),
                 },
@@ -121,6 +133,7 @@ def main(argv=None):
             device=args.device,
             random_state=args.seed,
             checkpoint=args.checkpoint,
+            scorer=args.scorer,
             max_context_rows=args.max_context_rows,
         ) as model:
             model.fit(data, target=args.target, categorical_columns=args.categorical)
