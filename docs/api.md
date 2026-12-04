@@ -55,6 +55,60 @@ After fitting, `classes_`, `n_context_rows_`, `n_features_encoded_`,
 `regularization_`, `effective_step_size_` and `device_` describe the fitted
 configuration. Treat all fitted state as potentially sensitive.
 
+## Training-set augmentation
+
+Needs the `sklearn` extra (`imblearn` for imbalanced-learn pipelines).
+
+```python
+from medpfn.augment import AugmentedClassifier, GeneratorCache, MedPFNSampler
+
+MedPFNSampler(
+    sampling_strategy="auto",  # ratio, dict, or "auto"/"not majority"/"minority"/"not minority"/"all"
+    scorer="tabpfn",  # as MedPFNGenerator
+    generator_params=None,  # other MedPFNGenerator arguments: config, device, checkpoint, ...
+    categorical_columns=None,  # column labels; positions for arrays
+    random_state=None,
+    cache=None,  # GeneratorCache
+)
+AugmentedClassifier(estimator, sampler=None, synthetic_weight=None)
+```
+
+`MedPFNSampler.fit_resample(X, y)` follows imbalanced-learn's sampler
+interface: it fits a generator on `X, y` and returns the input rows followed by
+the synthetic rows, as a DataFrame and Series (index reset) or arrays to match
+the input. Column labels and dtypes are kept, and the generator's schema
+reconstruction and bounds apply. `sampling_strategy` sets synthetic rows per
+class:
+
+| `sampling_strategy` | Synthetic rows for class `c` with `n_c` rows |
+| --- | --- |
+| `r` (number) | `round(r * n_c)` for every class |
+| `{c: k}` (int) | `k`; unlisted classes get none |
+| `{c: r}` (float) | `round(r * n_c)`; unlisted classes get none |
+| `"auto"`, `"not majority"` | up to the majority count, every other class |
+| `"minority"` / `"not minority"` | up to the majority count, the smallest classes / all others |
+| `"all"` | up to the majority count, every class |
+
+`synthetic_counts_` records the resolved counts. Rows are drawn per class in
+chunks of `config.batch_size`, each with its own seed derived from
+`random_state`, so a smaller request returns a prefix of a larger one.
+
+Each `fit_resample` call fits one generator, so tuning `sampling_strategy`
+in `GridSearchCV` refits it per candidate and fold. A shared
+`GeneratorCache()` keeps fitted generators and drawn rows keyed on the
+training data, settings and seed: copies and clones share it, so a ratio grid
+costs one generator fit per fold. It needs an integer `random_state`, holds
+fitted private state in memory until `clear()`, and is not shared across
+`n_jobs` processes.
+
+`AugmentedClassifier.fit(X, y, **fit_params)` resamples with a clone of
+`sampler` (default `MedPFNSampler()`) and fits a clone of `estimator`;
+`predict`, `predict_proba`, `predict_log_proba` and `decision_function`
+delegate without augmentation, and `classes_`, `estimator_` and `sampler_` are
+set. `synthetic_weight` sets synthetic rows' `sample_weight`; real rows keep a
+given `sample_weight` or 1. It assumes the sampler returns the input rows
+first, as MedPFNSampler and imbalanced-learn's over-samplers do.
+
 ## Practical settings
 
 ```python

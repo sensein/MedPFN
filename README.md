@@ -91,6 +91,32 @@ A new backbone implements the `Scorer` protocol (`fit(x, y, *, device, seed)`,
 covariance with a `GaussianPrior` or a callable on the encoded training rows.
 The command line takes `--scorer`. TabICL usage and limits are in [docs/tabicl.md](docs/tabicl.md).
 
+## Augmenting a training set with scikit-learn
+
+`medpfn.augment` (extra `sklearn`; `imblearn` adds imbalanced-learn) fits the
+generator on the training rows it receives and appends synthetic rows, so in a
+pipeline or cross-validation only training folds are augmented.
+
+```python
+from imblearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, cross_val_score
+from medpfn.augment import AugmentedClassifier, GeneratorCache, MedPFNSampler
+
+sampler = MedPFNSampler(sampling_strategy="auto", scorer="tabicl", random_state=0)
+scores = cross_val_score(Pipeline([("augment", sampler), ("model", LogisticRegression())]), X, y)
+
+model = AugmentedClassifier(LogisticRegression(), sampler.set_params(cache=GeneratorCache()))
+search = GridSearchCV(model, {"sampler__sampling_strategy": [0.0, 0.5, 1.0]}).fit(X, y)
+```
+
+`sampling_strategy` is a synthetic:real ratio for every class, a dict of
+per-class row counts (int) or ratios (float), or an imbalanced-learn name
+(`"auto"`, `"not majority"`, `"minority"`, `"not minority"`, `"all"`) that tops
+classes up to the majority count. Each `fit_resample` call fits one generator;
+a `GeneratorCache` reuses it across clones with the same training data, so a
+ratio grid costs one fit per fold. See the [API guide](docs/api.md#training-set-augmentation).
+
 ## Command line
 
 ```bash
@@ -169,7 +195,7 @@ terms. See [third-party notices](THIRD_PARTY_NOTICES.md).
 ```bash
 git clone https://github.com/huthvincent/MedPFN.git
 cd MedPFN
-python -m pip install -e '.[dev,tabpfn,tabicl]'
+python -m pip install -e '.[dev,tabpfn,tabicl,imblearn]'
 ruff check .
 pytest -m 'not integration'
 python -m build
