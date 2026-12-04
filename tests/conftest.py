@@ -34,4 +34,4 @@ def fake_score(monkeypatch):
         def gradient(self, x, y):
             return self.means[y] - x
 
-    monkeypatch.setattr("medpfn.generator.ScoreNode", QuadraticScore)
+    monkeypatch.setattr("medpfn.scorers.ScoreNode", QuadraticScore)

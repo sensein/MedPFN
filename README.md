@@ -1,13 +1,13 @@
 # MedPFN
 
-Generate synthetic tabular rows locally using a **frozen TabPFN v2.5** classifier
-and a Mahalanobis-regularized sampling process. MedPFN provides a pandas API and
+Generate synthetic tabular rows locally using a frozen tabular foundation-model
+classifier (**TabPFN v2.5** by default) and a Mahalanobis-regularized sampling process. MedPFN provides a pandas API and
 a CSV command line, with mixed-type preprocessing, classification targets,
 class-conditional sampling and schema reconstruction.
 
-The backbone is explicitly fixed to **model v2.5**, using the `tabpfn==9.2.0`
+The default backbone is explicitly fixed to **model v2.5**, using the `tabpfn==9.2.0`
 Python package. The package version is not the model version. Model weights are
-not fine-tuned.
+not fine-tuned. Other backbones plug in as scorers; see [Choosing a scorer](#choosing-a-scorer).
 
 ## Install
 
@@ -15,10 +15,11 @@ Python 3.10 or newer is required. Install a PyTorch build suitable for your CPU
 or CUDA device, then install MedPFN:
 
 ```bash
-python -m pip install 'git+https://github.com/huthvincent/MedPFN.git@v0.1.0'
+python -m pip install 'medpfn[tabpfn] @ git+https://github.com/huthvincent/MedPFN.git'
 medpfn doctor
 ```
 
+Each backbone is an optional extra: `tabpfn` (the default scorer) or `tabicl`.
 A CUDA GPU is recommended for generation. CPU operation is supported for small
 contexts. `doctor` checks the installation without downloading weights.
 
@@ -66,6 +67,29 @@ synthetic = generator.sample(
 
 Call `sample` while the generator is open. Closing the context releases its
 references to the fitted data and model; fit it again before sampling further.
+
+## Choosing a scorer
+
+The sampler follows the input gradient of a frozen classifier's log p(y | x, D).
+`scorer=` selects that classifier by registered name, factory or instance:
+
+| `scorer` | Extra | Backbone | Weights licence |
+| --- | --- | --- | --- |
+| `"tabpfn"` (default) | `tabpfn` | TabPFN v2.5 | TABPFN-2.5 License v1.1 (non-commercial) |
+| `"tabicl"` | `tabicl` | TabICL v2 (`tabicl==2.2.1`) | BSD-3-Clause |
+
+```python
+from medpfn import MedPFNGenerator, TabICLScorer
+
+generator = MedPFNGenerator(scorer="tabicl")  # or scorer=TabICLScorer(n_estimators=4)
+```
+
+`checkpoint=` is passed to a named or factory scorer as its local checkpoint.
+A new backbone implements the `Scorer` protocol (`fit(x, y, *, device, seed)`,
+`gradient(x, y)`, `parameters()`) and can be registered with
+`register_scorer(name, factory)`. `prior=` replaces the default sample mean and
+covariance with a `GaussianPrior` or a callable on the encoded training rows.
+The command line takes `--scorer`. TabICL usage and limits are in [docs/tabicl.md](docs/tabicl.md).
 
 ## Command line
 
@@ -145,14 +169,16 @@ terms. See [third-party notices](THIRD_PARTY_NOTICES.md).
 ```bash
 git clone https://github.com/huthvincent/MedPFN.git
 cd MedPFN
-python -m pip install -e '.[dev]'
+python -m pip install -e '.[dev,tabpfn,tabicl]'
 ruff check .
 pytest -m 'not integration'
 python -m build
 ```
 
 Unit tests use programmatically constructed fixtures without checkpoint
-access. Optional integration checks use a local v2.5 checkpoint:
+access. `tests/test_backends.py` runs the scorer contract for each installed
+backend; TabICL downloads its checkpoint on first use, TabPFN needs
+`MEDPFN_TEST_CHECKPOINT`. Optional integration checks use a local v2.5 checkpoint:
 
 ```bash
 MEDPFN_TEST_CHECKPOINT=/path/to/v2.5-classifier.ckpt \

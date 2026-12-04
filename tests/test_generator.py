@@ -41,7 +41,7 @@ def test_constant_schema_needs_no_model_or_download(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("constant tables must not load weights")
 
-    monkeypatch.setattr("medpfn.generator.ScoreNode", forbidden)
+    monkeypatch.setattr("medpfn.scorers.ScoreNode", forbidden)
     frame = pd.DataFrame({"x": [4, 4, 4, 4], "label": [0, 1, 0, 1]})
     with MedPFNGenerator(device="cpu") as model:
         model.fit(frame, target="label")

@@ -5,12 +5,22 @@
 ```python
 MedPFNGenerator(
     config=None,  # SamplerConfig(), if omitted
-    device="auto",  # CUDA if available, otherwise CPU
+    device="auto",  # CUDA if available, otherwise CPU; "mps" is accepted
     random_state=42,
     checkpoint=None,  # upstream v2.5 loading; optional trusted local path
     max_context_rows=1024,
+    scorer="tabpfn",  # registered name, factory (checkpoint=None) -> Scorer, or Scorer
+    prior=None,  # GaussianPrior or callable (x, y) -> GaussianPrior; None means sample mean/covariance
 )
 ```
+
+Names and factories receive `checkpoint` and build a fresh scorer per fit; a
+`Scorer` instance cannot be combined with `checkpoint`. A `Scorer` implements
+`fit(x, y, *, device, seed)`, `gradient(x, y)` and `parameters()` on the
+encoded table. `"tabpfn"` (`TabPFNScorer`, extra `tabpfn`) and `"tabicl"`
+(`TabICLScorer`, extra `tabicl`, see [tabicl.md](tabicl.md)) are registered;
+`register_scorer(name, factory)` adds others and `available_scorers()` lists them. A callable `prior` receives
+the encoded training rows and integer class codes.
 
 `fit(data, target=..., categorical_columns=None)` accepts a pandas DataFrame
 with at least two rows, one predictor and two observed target classes. The

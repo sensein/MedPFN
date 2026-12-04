@@ -39,8 +39,13 @@ class ScoreNode:
                 )
         else:
             local_y = np.array([self.lookup[int(c)] for c in y])
-        from tabpfn import TabPFNClassifier
-        from tabpfn.constants import ModelVersion
+        try:
+            from tabpfn import TabPFNClassifier
+            from tabpfn.constants import ModelVersion
+        except ImportError as error:
+            raise ImportError(
+                "TabPFNScorer needs the tabpfn extra: pip install 'medpfn[tabpfn]'"
+            ) from error
 
         if version("tabpfn") != "9.2.0":
             raise RuntimeError("This release requires tabpfn==9.2.0; reinstall medpfn dependencies")

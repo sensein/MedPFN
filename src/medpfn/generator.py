@@ -2,16 +2,18 @@
 
 import math
 import numbers
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import torch
 
-from ._backend import ScoreNode, select_context
+from ._backend import select_context
 from ._schema import TableSchema
 from .config import SamplerConfig
+from .prior import GaussianPrior
+from .scorers import Scorer, available_scorers, make_scorer
 
 
 def _integer(value, name, *, minimum=0):
@@ -23,9 +25,13 @@ def _integer(value, name, *, minimum=0):
 class MedPFNGenerator:
     """Fit on a private training table and sample a synthetic table of the same schema.
 
-    The frozen backbone is always TabPFN v2.5. Numerical means, imputation,
-    categories and covariance use only the table passed to fit. No model, input
-    table or generated table is uploaded by this wrapper.
+    ``scorer`` supplies d log p(y | x, D) / dx: a registered name ("tabpfn", the
+    default TabPFN v2.5, or "tabicl"), a factory ``(checkpoint=None) -> Scorer``, or a
+    Scorer instance. Names and factories receive ``checkpoint`` and are built per fit.
+    ``prior`` is a GaussianPrior or a callable ``(x, y) -> GaussianPrior`` on the
+    encoded training rows (default: their sample mean and covariance).
+    Numerical means, imputation, categories and covariance use only the table
+    passed to fit. No model, input table or generated table is uploaded by this wrapper.
     """
 
     def __init__(
@@ -36,6 +42,8 @@ class MedPFNGenerator:
         random_state: int = 42,
         checkpoint: str | Path | None = None,
         max_context_rows: int = 1024,
+        scorer: str | Scorer | Callable[..., Scorer] = "tabpfn",
+        prior: GaussianPrior | Callable[[np.ndarray, np.ndarray], GaussianPrior] | None = None,
     ):
         self.config = config if config is not None else SamplerConfig()
         if not isinstance(self.config, SamplerConfig):
@@ -44,6 +52,20 @@ class MedPFNGenerator:
         self.random_state = _integer(random_state, "random_state")
         self.checkpoint = checkpoint
         self.max_context_rows = _integer(max_context_rows, "max_context_rows", minimum=2)
+        if isinstance(scorer, Scorer):
+            if checkpoint is not None:
+                raise ValueError("checkpoint applies to scorer names and factories, not instances")
+        elif isinstance(scorer, str):
+            if scorer not in available_scorers():
+                raise ValueError(
+                    f"unknown scorer {scorer!r}; choose from {sorted(available_scorers())}"
+                )
+        elif not callable(scorer):
+            raise TypeError(
+                "scorer must be a registered name, a Scorer, or a factory returning one"
+            )
+        self.scorer = scorer
+        self.prior = GaussianPrior.empirical if prior is None else prior
         self._fitted = False
 
     def fit(self, data: pd.DataFrame, *, target: str, categorical_columns=None):
@@ -86,8 +108,8 @@ class MedPFNGenerator:
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         else:
             device = torch.device(self.device)
-        if device.type not in {"cpu", "cuda"}:
-            raise ValueError("device must be auto, cpu, cuda, or a CUDA device such as cuda:1")
+        if device.type not in {"cpu", "cuda", "mps"}:
+            raise ValueError("device must be auto, cpu, mps, cuda, or a CUDA device such as cuda:1")
         if device.type == "cuda" and not torch.cuda.is_available():
             raise RuntimeError(
                 "CUDA is unavailable; use device='cpu' or install CUDA-enabled PyTorch"
@@ -110,7 +132,11 @@ class MedPFNGenerator:
         )
         self._score = None
         if dimension:
-            covariance = np.atleast_2d(np.cov(self._x, rowvar=False)).astype(np.float64)
+            prior = self.prior(self._x, self._y) if callable(self.prior) else self.prior
+            if not isinstance(prior, GaussianPrior):
+                raise TypeError("prior must be a GaussianPrior or return one")
+            prior = prior.validated(dimension)
+            covariance = prior.covariance
             values, vectors = np.linalg.eigh(covariance)
             self.covariance_floor_ = self.config.covariance_floor * max(
                 float(np.trace(covariance) / dimension), 1e-6
@@ -120,19 +146,20 @@ class MedPFNGenerator:
             self._precision = torch.tensor(
                 (vectors * (1.0 / values)) @ vectors.T, dtype=torch.float32, device=device
             )
-            self._mean = self._x.mean(0)
+            self._mean = prior.mean.astype(self._x.dtype)
             self._mu = torch.tensor(self._mean, device=device)
             self.effective_step_size_ = self.config.step_size
             if self.regularization_ > 0:
                 self.effective_step_size_ = min(
                     self.effective_step_size_, 0.5 * float(values.min()) / self.regularization_
                 )
-            self._score = ScoreNode(
-                self._x[context],
-                self._y[context],
-                device=device,
-                checkpoint=self.checkpoint,
-                seed=self.random_state,
+            scorer = (
+                self.scorer
+                if isinstance(self.scorer, Scorer)
+                else make_scorer(self.scorer, checkpoint=self.checkpoint)
+            )
+            self._score = scorer.fit(
+                self._x[context], self._y[context], device=device, seed=self.random_state
             )
         else:
             self.effective_step_size_ = self.config.step_size
